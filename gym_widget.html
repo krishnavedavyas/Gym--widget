@@ -1,0 +1,1771 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gym Attendance & Location Check-In Widget</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            transition: background-color 0.35s ease, color 0.35s ease;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Tactile OS Widget Styling */
+        .widget-shell {
+            border-radius: 26px;
+            transition: all 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+        }
+
+        .light-theme .canvas-bg {
+            background: linear-gradient(145deg, #e9eef5 0%, #dbe3ef 50%, #cfd9e8 100%);
+        }
+
+        .dark-theme .canvas-bg {
+            background: linear-gradient(145deg, #0b0e14 0%, #121722 50%, #090c10 100%);
+        }
+
+        .light-theme .widget-shell {
+            background: rgba(255, 255, 255, 0.88);
+            border: 1px solid rgba(255, 255, 255, 0.9);
+            box-shadow: 0 20px 40px -12px rgba(15, 23, 42, 0.14), 0 4px 12px -2px rgba(15, 23, 42, 0.06);
+            color: #0f172a;
+        }
+
+        .dark-theme .widget-shell {
+            background: rgba(26, 31, 44, 0.86);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.65), 0 4px 16px -2px rgba(0, 0, 0, 0.4);
+            color: #f8fafc;
+        }
+
+        .light-theme .sub-card {
+            background: rgba(241, 245, 249, 0.85);
+            border: 1px solid rgba(226, 232, 240, 0.8);
+        }
+
+        .dark-theme .sub-card {
+            background: rgba(15, 20, 30, 0.65);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+        }
+
+        /* Tactile Button Press */
+        .btn-press {
+            transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease, box-shadow 0.2s ease;
+        }
+        .btn-press:active {
+            transform: scale(0.96);
+        }
+
+        /* Subtle Pulse for Active Check-in */
+        @keyframes softPulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.4); }
+            50% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+        }
+        .pulse-emerald {
+            animation: softPulse 2.2s infinite;
+        }
+
+        /* Custom Scrollbar for calendar notes */
+        ::-webkit-scrollbar {
+            width: 4px;
+            height: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.4);
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body class="light-theme min-h-screen flex flex-col">
+
+    <!-- Main Interactive Preview Canvas -->
+    <div id="appRoot" class="canvas-bg min-h-screen w-full flex flex-col items-center justify-between py-6 px-4 sm:px-6">
+
+        <!-- Top Controls Bar: Theme & Widget Size Switcher -->
+        <header class="w-full max-w-md flex flex-wrap items-center justify-between gap-2 mb-4">
+            <!-- Size Toggle (4x2 Medium vs 4x4 Large) -->
+            <div id="sizeToggleContainer" class="flex items-center p-1 rounded-full bg-black/5 dark:bg-white/10 backdrop-blur-md border border-black/5 dark:border-white/10">
+                <button id="btnSizeMedium" onclick="setWidgetSize('medium')" class="px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all bg-white text-slate-900 shadow-sm">
+                    Medium (4×2)
+                </button>
+                <button id="btnSizeLarge" onclick="setWidgetSize('large')" class="px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all text-slate-600">
+                    Large (4×4)
+                </button>
+            </div>
+
+            <!-- Light / Dark Theme Toggle -->
+            <button id="themeToggleBtn" onclick="toggleTheme()" class="btn-press flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white/80 text-slate-800 shadow-sm border border-black/5 backdrop-blur-md" aria-label="Toggle Light or Dark Mode">
+                <span id="themeIcon">🌙</span>
+                <span id="themeLabel">Dark Mode</span>
+            </button>
+        </header>
+
+        <!-- Phone Home Screen Widget Container -->
+        <main class="w-full max-w-[370px] my-auto flex flex-col items-center">
+            
+            <!-- Status Bar Simulation (Subtle mobile context) -->
+            <div id="phoneStatusBar" class="w-full flex items-center justify-between px-4 mb-2 text-[11px] font-semibold tracking-tight opacity-60">
+                <span id="liveClock">9:41 AM</span>
+                <div class="flex items-center gap-1.5">
+                    <span>5G</span>
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M17 4h-3V2h-4v2H7v18h10V4z"/></svg>
+                </div>
+            </div>
+
+            <!-- THE HOME SCREEN WIDGET -->
+            <div id="widgetCard" class="widget-shell w-full p-4 relative overflow-hidden">
+
+                <!-- VIEW 1: MAIN WIDGET INTERFACE -->
+                <div id="mainWidgetView" class="flex flex-col justify-between h-full">
+                    
+                    <!-- Top Row: Title, Streak Badge & Pin/Gear Setup Button -->
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="flex items-center gap-2.5">
+                            <div id="statusBadgeIcon" class="w-10 h-10 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
+                                <!-- Dumbbell SVG -->
+                                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M6.5 6.5h11M6.5 17.5h11M3 10v4M21 10v4M6 8v8M18 8v8M9 12h6"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <div class="flex items-center gap-1.5">
+                                    <h1 id="gymNameDisplay" class="font-bold text-[15px] leading-tight tracking-tight">IronPulse Gym</h1>
+                                    <span id="gpsConfiguredDot" class="w-2 h-2 rounded-full bg-emerald-500" title="Gym GPS coordinates saved"></span>
+                                </div>
+                                <p id="todayStatusSubtitle" class="text-xs opacity-65 font-medium mt-0.5">Ready for today's session</p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-1.5">
+                            <!-- Streak Counter Pill -->
+                            <div class="sub-card px-2.5 py-1 rounded-xl flex items-center gap-1 text-xs font-bold">
+                                <span>🔥</span>
+                                <span id="streakCount">4</span>
+                            </div>
+                            <!-- Location Settings Gear/Pin Trigger -->
+                            <button onclick="openSettingsView()" class="btn-press sub-card p-2 rounded-xl opacity-80 hover:opacity-100" title="Configure Gym Location (Lat/Lng)">
+                                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Middle Row: 7-Day Week Strip (Mon - Sun) -->
+                    <div class="my-3.5">
+                        <div class="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider opacity-50 mb-1.5 px-0.5">
+                            <span>This Week</span>
+                            <span id="monthlyCountLabel">12 Workouts this month</span>
+                        </div>
+                        <div id="weekStripGrid" class="grid grid-cols-7 gap-1.5">
+                            <!-- Populated dynamically by JS -->
+                        </div>
+                    </div>
+
+                    <!-- Bottom Row: Primary Location-Verified Check-In Action + Calendar Sync -->
+                    <div class="flex items-center gap-2">
+                        <button id="checkInBtn" onclick="handleCheckIn()" class="btn-press flex-1 py-2.5 px-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs sm:text-[13px] shadow-md shadow-emerald-500/20 flex items-center justify-center gap-2">
+                            <svg id="checkInBtnIcon" class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>
+                            </svg>
+                            <span id="checkInBtnText">Check In at Gym</span>
+                        </button>
+
+                        <!-- Calendar Sync Action Button -->
+                        <button id="calendarSyncBtn" onclick="syncToCalendar()" class="btn-press sub-card py-2.5 px-3 rounded-2xl flex items-center justify-center gap-1.5 text-xs font-semibold shrink-0" title="Sync 'Workout Done' to Phone Calendar">
+                            <svg class="w-4 h-4 text-blue-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="m9 16 2 2 4-4"/>
+                            </svg>
+                            <span id="calSyncLabel" class="hidden sm:inline">Sync</span>
+                        </button>
+                    </div>
+
+                    <!-- Inline Feedback Banner (Shows distance error or sync confirmation) -->
+                    <div id="feedbackBanner" class="hidden mt-2.5 px-3 py-2 rounded-xl text-[11px] font-medium flex items-center justify-between gap-2 transition-all">
+                        <span id="feedbackText"></span>
+                        <button onclick="hideFeedback()" class="opacity-60 hover:opacity-100 font-bold">✕</button>
+                    </div>
+
+                    <!-- LARGE WIDGET EXTENSION (4x4 Monthly Mini-Calendar & History) -->
+                    <div id="largeWidgetSection" class="hidden mt-4 pt-3.5 border-t border-slate-400/20">
+                        <div class="flex items-center justify-between mb-2">
+                            <div class="flex items-center gap-1.5">
+                                <span id="calendarMonthTitle" class="text-xs font-bold">December 2026</span>
+                                <span class="text-[10px] px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-500 font-semibold">Calendar Synced</span>
+                            </div>
+                            <div class="flex items-center gap-1">
+                                <button onclick="changeMonth(-1)" class="p-1 rounded-lg hover:bg-slate-500/10 text-xs font-bold">‹</button>
+                                <button onclick="changeMonth(1)" class="p-1 rounded-lg hover:bg-slate-500/10 text-xs font-bold">›</button>
+                            </div>
+                        </div>
+
+                        <!-- Weekday Headers -->
+                        <div class="grid grid-cols-7 gap-1 text-center text-[10px] font-semibold opacity-45 mb-1">
+                            <span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span>
+                        </div>
+
+                        <!-- Monthly Calendar Days Grid -->
+                        <div id="monthlyCalendarGrid" class="grid grid-cols-7 gap-1 text-center">
+                            <!-- Populated dynamically -->
+                        </div>
+
+                        <!-- Selected Day Detail Pill -->
+                        <div id="selectedDayDetail" class="sub-card mt-2.5 px-3 py-2 rounded-xl flex items-center justify-between text-[11px]">
+                            <span id="selectedDayLabel" class="font-medium opacity-80">Tap any date to inspect attendance</span>
+                            <span id="selectedDayBadge" class="font-bold text-emerald-500"></span>
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- VIEW 2: FIRST-TIME SETUP / GYM LOCATION SETTINGS VIEW -->
+                <div id="settingsWidgetView" class="hidden flex-col justify-between h-full">
+                    <div class="flex items-center justify-between mb-3">
+                        <div class="flex items-center gap-2">
+                            <span class="w-7 h-7 rounded-xl bg-blue-500/15 text-blue-500 flex items-center justify-center text-sm">📍</span>
+                            <div>
+                                <h2 class="text-sm font-bold leading-tight">Gym Location Setup</h2>
+                                <p class="text-[10px] opacity-60">Saved in device memory for auto-verify</p>
+                            </div>
+                        </div>
+                        <button onclick="closeSettingsView()" class="btn-press sub-card px-2.5 py-1 rounded-xl text-xs font-semibold">
+                            Done
+                        </button>
+                    </div>
+
+                    <div class="space-y-2.5 text-xs">
+                        <div>
+                            <label class="block text-[10px] font-semibold uppercase tracking-wider opacity-60 mb-1">Gym Name</label>
+                            <input id="inputGymName" type="text" placeholder="e.g. Gold's Gym" class="sub-card w-full px-3 py-2 rounded-xl font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block text-[10px] font-semibold uppercase tracking-wider opacity-60 mb-1">Latitude</label>
+                                <input id="inputLat" type="number" step="any" placeholder="17.4326" class="sub-card w-full px-3 py-2 rounded-xl font-mono text-[11px] focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-semibold uppercase tracking-wider opacity-60 mb-1">Longitude</label>
+                                <input id="inputLng" type="number" step="any" placeholder="78.4071" class="sub-card w-full px-3 py-2 rounded-xl font-mono text-[11px] focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-between gap-2 pt-0.5">
+                            <button onclick="captureCurrentGPSForSetup()" id="btnUseCurrentGps" class="btn-press flex-1 py-2 px-2.5 rounded-xl bg-blue-500/15 text-blue-500 hover:bg-blue-500/25 font-semibold text-[11px] flex items-center justify-center gap-1.5">
+                                <span>🎯</span>
+                                <span>Use Current GPS</span>
+                            </button>
+                            <div class="flex items-center gap-1.5 sub-card px-2.5 py-1.5 rounded-xl">
+                                <span class="text-[10px] opacity-60">Radius:</span>
+                                <select id="inputRadius" class="bg-transparent font-bold text-[11px] focus:outline-none">
+                                    <option value="100">100m</option>
+                                    <option value="150" selected>150m</option>
+                                    <option value="250">250m</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button onclick="saveGymLocation()" class="btn-press w-full mt-3.5 py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs shadow-md shadow-emerald-500/20">
+                        Save Gym Coordinates
+                    </button>
+                </div>
+
+            </div>
+
+            <!-- Subtle Helper Hint -->
+            <p class="text-[11px] opacity-55 text-center mt-3 max-w-[320px]">
+                Tap the <span class="font-semibold">📍 pin icon</span> inside the widget to set your gym's latitude & longitude once.
+            </p>
+        </main>
+
+        <!-- Bottom Interactive Test Sandbox Bar (For simulating GPS At Gym vs Away) -->
+        <footer class="w-full max-w-md mt-6">
+            <div class="widget-shell p-3 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-2.5 text-xs">
+                <div class="flex items-center gap-2">
+                    <span class="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 font-bold text-[10px] uppercase tracking-wider">GPS Tester</span>
+                    <span id="gpsModeLabel" class="opacity-75 text-[11px] font-medium">Mode: Live Device GPS</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <button id="simAtGymBtn" onclick="setGpsSimulation('at_gym')" class="btn-press px-2.5 py-1.5 rounded-xl text-[11px] font-semibold sub-card hover:border-emerald-500/50">
+                        ✅ Simulate At Gym
+                    </button>
+                    <button id="simAwayBtn" onclick="setGpsSimulation('away')" class="btn-press px-2.5 py-1.5 rounded-xl text-[11px] font-semibold sub-card hover:border-rose-500/50">
+                        🚫 Simulate Away (1.4km)
+                    </button>
+                    <button id="simLiveBtn" onclick="setGpsSimulation('live')" class="btn-press px-2 py-1.5 rounded-xl text-[11px] font-semibold opacity-60 hover:opacity-100" title="Use Real Browser Geolocation">
+                        Live
+                    </button>
+                </div>
+            </div>
+        </footer>
+
+    </div>
+
+    <script>
+        // ==========================================
+        // STATE & PERSISTENCE (localStorage)
+        // ==========================================
+        const STORAGE_KEY = 'gym_attendance_widget_v1';
+
+        // Default coordinates (Jubilee Hills, Hyderabad) as initial sensible default if user hasn't set theirs yet
+        const DEFAULT_STATE = {
+            gymName: 'IronPulse Gym',
+            gymLat: 17.4326,
+            gymLng: 78.4071,
+            radiusMeters: 150,
+            isConfigured: false,
+            theme: 'light',
+            widgetSize: 'medium', // 'medium' (4x2) or 'large' (4x4)
+            gpsSimMode: 'at_gym', // 'live', 'at_gym', 'away' - defaulted to 'at_gym' for smooth instant testing, with 'live' & 'away' one tap away
+            attendanceDates: [] // Array of 'YYYY-MM-DD' strings
+        };
+
+        let state = loadState();
+        let viewMonth = new Date().getMonth();
+        let viewYear = new Date().getFullYear();
+
+        function getTodayStr() {
+            const now = new Date();
+            return formatDateStr(now.getFullYear(), now.getMonth(), now.getDate());
+        }
+
+        function formatDateStr(year, month, day) {
+            const m = String(month + 1).padStart(2, '0');
+            const d = String(day).padStart(2, '0');
+            return `${year}-${m}-${d}`;
+        }
+
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    return { ...DEFAULT_STATE, ...parsed };
+                }
+            } catch (e) {
+                console.warn('Could not read localStorage:', e);
+            }
+
+            // Seed realistic recent workout history (excluding today so user can experience checking in!)
+            const seeded = { ...DEFAULT_STATE };
+            const now = new Date();
+            const offsets = [-1, -2, -4, -6, -8, -9, -11, -13];
+            seeded.attendanceDates = offsets.map(offset => {
+                const d = new Date(now);
+                d.setDate(now.getDate() + offset);
+                return formatDateStr(d.getFullYear(), d.getMonth(), d.getDate());
+            });
+            return seeded;
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            } catch (e) {
+                console.warn('Could not save to localStorage:', e);
+            }
+        }
+
+        // ==========================================
+        // HAVERSINE DISTANCE CALCULATION (Meters)
+        // ==========================================
+        function calculateDistanceMeters(lat1, lon1, lat2, lon2) {
+            const R = 6371e3; // Earth radius in meters
+            const toRad = deg => (deg * Math.PI) / 180;
+            const φ1 = toRad(lat1);
+            const φ2 = toRad(lat2);
+            const Δφ = toRad(lat2 - lat1);
+            const Δλ = toRad(lon2 - lon1);
+
+            const a = Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
+                      Math.cos(φ1) * Math.cos(φ2) *
+                      Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            return R * c;
+        }
+
+        function formatDistance(meters) {
+            if (meters < 1000) {
+                return `${Math.round(meters)} m`;
+            }
+            return `${(meters / 1000).toFixed(1)} km`;
+        }
+
+        // ==========================================
+        // LOCATION-VERIFIED CHECK-IN LOGIC
+        // ==========================================
+        function handleCheckIn() {
+            const today = getTodayStr();
+
+            // If already checked in today, offer quick calendar sync or status feedback
+            if (state.attendanceDates.includes(today)) {
+                showFeedback('✅ Workout already logged today! Tap Sync to export to calendar.', 'success');
+                return;
+            }
+
+            setCheckInButtonLoading(true);
+
+            // Check simulation mode or live device GPS
+            if (state.gpsSimMode === 'at_gym') {
+                setTimeout(() => {
+                    // Simulate coordinates ~18 meters from saved gym coordinates
+                    verifyAndMarkAttendance(state.gymLat + 0.00012, state.gymLng + 0.0001);
+                }, 400);
+            } else if (state.gpsSimMode === 'away') {
+                setTimeout(() => {
+                    // Simulate coordinates ~1.4 km away from saved gym
+                    verifyAndMarkAttendance(state.gymLat + 0.011, state.gymLng + 0.008);
+                }, 400);
+            } else {
+                // Live navigator.geolocation
+                if (!navigator.geolocation) {
+                    setCheckInButtonLoading(false);
+                    showFeedback('⚠️ GPS unavailable on this browser. Use the GPS Tester below.', 'error');
+                    return;
+                }
+
+                navigator.geolocation.getCurrentPosition(
+                    (pos) => {
+                        verifyAndMarkAttendance(pos.coords.latitude, pos.coords.longitude);
+                    },
+                    (err) => {
+                        setCheckInButtonLoading(false);
+                        showFeedback('📍 Location permission blocked. Try "Simulate At Gym" below.', 'error');
+                    },
+                    { enableHighAccuracy: true, timeout: 7000 }
+                );
+            }
+        }
+
+        function verifyAndMarkAttendance(userLat, userLng) {
+            setCheckInButtonLoading(false);
+            const distance = calculateDistanceMeters(userLat, userLng, state.gymLat, state.gymLng);
+
+            if (distance <= state.radiusMeters) {
+                const today = getTodayStr();
+                if (!state.attendanceDates.includes(today)) {
+                    state.attendanceDates.push(today);
+                    saveState();
+                }
+                renderWidget();
+                showFeedback(`Workout Done ✅ (${Math.round(distance)}m from gym) • Ready to sync!`, 'success');
+            } else {
+                showFeedback(`${formatDistance(distance)} away — Move within ${state.radiusMeters}m of gym to check in.`, 'error');
+            }
+        }
+
+        function setCheckInButtonLoading(isLoading) {
+            const btn = document.getElementById('checkInBtn');
+            const text = document.getElementById('checkInBtnText');
+            if (isLoading) {
+                btn.disabled = true;
+                btn.classList.add('opacity-75');
+                text.textContent = 'Verifying GPS...';
+            } else {
+                btn.disabled = false;
+                btn.classList.remove('opacity-75');
+            }
+        }
+
+        // ==========================================
+        // CALENDAR SYNC (.ICS DOWNLOAD + GOOGLE CAL)
+        // ==========================================
+        function syncToCalendar() {
+            const today = getTodayStr();
+            const isDoneToday = state.attendanceDates.includes(today);
+            const targetDateStr = isDoneToday ? today : (state.attendanceDates[state.attendanceDates.length - 1] || today);
+
+            // Create standard .ics calendar event file so iOS/Android native Calendar opens it immediately
+            const cleanDate = targetDateStr.replace(/-/g, '');
+            const icsContent = [
+                'BEGIN:VCALENDAR',
+                'VERSION:2.0',
+                'PRODID:-//GymCheckInWidget//Attendance//EN',
+                'BEGIN:VEVENT',
+                `UID:workout-${cleanDate}-${Date.now()}@gymwidget.local`,
+                `DTSTAMP:${cleanDate}T080000Z`,
+                `DTSTART;VALUE=DATE:${cleanDate}`,
+                `DTEND;VALUE=DATE:${cleanDate}`,
+                `SUMMARY:Workout Done ✅ (${state.gymName})`,
+                `DESCRIPTION:Location-verified gym attendance logged at ${state.gymName} (${state.gymLat.toFixed(4)}, ${state.gymLng.toFixed(4)}).`,
+                `LOCATION:${state.gymName}`,
+                'END:VEVENT',
+                'END:VCALENDAR'
+            ].join('\r\n');
+
+            try {
+                const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.setAttribute('download', `Workout-Done-${targetDateStr}.ics`);
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+
+                showFeedback(`📅 "Workout Done" (${targetDateStr}) synced to Calendar (.ics)!`, 'success');
+            } catch (e) {
+                showFeedback('📅 Calendar event prepared for ' + targetDateStr, 'success');
+            }
+        }
+
+        // ==========================================
+        // FIRST-TIME SETUP / GYM LOCATION SETTINGS
+        // ==========================================
+        function openSettingsView() {
+            document.getElementById('inputGymName').value = state.gymName;
+            document.getElementById('inputLat').value = state.gymLat;
+            document.getElementById('inputLng').value = state.gymLng;
+            document.getElementById('inputRadius').value = String(state.radiusMeters);
+
+            document.getElementById('mainWidgetView').classList.add('hidden');
+            document.getElementById('settingsWidgetView').classList.remove('hidden');
+            document.getElementById('settingsWidgetView').classList.add('flex');
+        }
+
+        function closeSettingsView() {
+            document.getElementById('settingsWidgetView').classList.add('hidden');
+            document.getElementById('settingsWidgetView').classList.remove('flex');
+            document.getElementById('mainWidgetView').classList.remove('hidden');
+        }
+
+        function captureCurrentGPSForSetup() {
+            const btn = document.getElementById('btnUseCurrentGps');
+            const origHTML = btn.innerHTML;
+            btn.innerHTML = '<span>⏳</span><span>Locating...</span>';
+
+            if (!navigator.geolocation) {
+                btn.innerHTML = origHTML;
+                showFeedback('GPS not supported in this browser.', 'error');
+                return;
+            }
+
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    document.getElementById('inputLat').value = pos.coords.latitude.toFixed(6);
+                    document.getElementById('inputLng').value = pos.coords.longitude.toFixed(6);
+                    btn.innerHTML = '<span>✅</span><span>Captured!</span>';
+                    setTimeout(() => { btn.innerHTML = origHTML; }, 1500);
+                },
+                () => {
+                    btn.innerHTML = origHTML;
+                    // Fallback to realistic coordinates if browser blocks permission
+                    document.getElementById('inputLat').value = '17.432600';
+                    document.getElementById('inputLng').value = '78.407100';
+                },
+                { enableHighAccuracy: true, timeout: 6000 }
+            );
+        }
+
+        function saveGymLocation() {
+            const nameVal = document.getElementById('inputGymName').value.trim() || 'My Gym';
+            const latVal = parseFloat(document.getElementById('inputLat').value);
+            const lngVal = parseFloat(document.getElementById('inputLng').value);
+            const radVal = parseInt(document.getElementById('inputRadius').value, 10) || 150;
+
+            if (isNaN(latVal) || isNaN(lngVal) || latVal < -90 || latVal > 90 || lngVal < -180 || lngVal > 180) {
+                closeSettingsView();
+                showFeedback('⚠️ Please enter valid Latitude (-90 to 90) & Longitude.', 'error');
+                return;
+            }
+
+            state.gymName = nameVal;
+            state.gymLat = latVal;
+            state.gymLng = lngVal;
+            state.radiusMeters = radVal;
+            state.isConfigured = true;
+            saveState();
+
+            closeSettingsView();
+            renderWidget();
+            showFeedback(`📍 Saved ${nameVal} (${latVal.toFixed(4)}, ${lngVal.toFixed(4)})`, 'success');
+        }
+
+        // ==========================================
+        // RENDERING: WEEK STRIP, STREAK & MINI CALENDAR
+        // ==========================================
+        function calculateStreak() {
+            const sorted = [...new Set(state.attendanceDates)].sort().reverse();
+            if (sorted.length === 0) return 0;
+
+            let streak = 0;
+            const now = new Date();
+            let checkDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+            // Allow streak to continue if checked in today OR yesterday
+            const todayStr = formatDateStr(checkDate.getFullYear(), checkDate.getMonth(), checkDate.getDate());
+            if (!sorted.includes(todayStr)) {
+                checkDate.setDate(checkDate.getDate() - 1);
+            }
+
+            while (true) {
+                const dStr = formatDateStr(checkDate.getFullYear(), checkDate.getMonth(), checkDate.getDate());
+                if (sorted.includes(dStr)) {
+                    streak++;
+                    checkDate.setDate(checkDate.getDate() - 1);
+                } else {
+                    break;
+                }
+            }
+            return streak;
+        }
+
+        function renderWeekStrip() {
+            const grid = document.getElementById('weekStripGrid');
+            grid.innerHTML = '';
+
+            const now = new Date();
+            const dayOfWeek = now.getDay(); // 0 = Sun, 1 = Mon...
+            const diffToMon = (dayOfWeek === 0 ? -6 : 1 - dayOfWeek);
+            const monday = new Date(now);
+            monday.setDate(now.getDate() + diffToMon);
+
+            const dayNames = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+            const todayStr = getTodayStr();
+
+            for (let i = 0; i < 7; i++) {
+                const d = new Date(monday);
+                d.setDate(monday.getDate() + i);
+                const dStr = formatDateStr(d.getFullYear(), d.getMonth(), d.getDate());
+                const isDone = state.attendanceDates.includes(dStr);
+                const isToday = dStr === todayStr;
+
+                const cell = document.createElement('div');
+                cell.className = `flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-bold transition-all ${
+                    isDone
+                        ? 'bg-emerald-500 text-white shadow-sm shadow-emerald-500/25'
+                        : isToday
+                            ? 'sub-card ring-2 ring-emerald-500/60'
+                            : 'sub-card opacity-75'
+                }`;
+
+                cell.innerHTML = `
+                    <span class="text-[9px] uppercase opacity-80">${dayNames[i]}</span>
+                    <span class="mt-0.5 text-xs">${isDone ? '✓' : d.getDate()}</span>
+                `;
+                grid.appendChild(cell);
+            }
+        }
+
+        function renderMonthlyCalendar() {
+            const grid = document.getElementById('monthlyCalendarGrid');
+            const title = document.getElementById('calendarMonthTitle');
+            grid.innerHTML = '';
+
+            const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+            title.textContent = `${monthNames[viewMonth]} ${viewYear}`;
+
+            const firstDay = new Date(viewYear, viewMonth, 1).getDay(); // 0=Sun
+            const startOffset = firstDay === 0 ? 6 : firstDay - 1; // Mon=0
+            const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+            const todayStr = getTodayStr();
+
+            // Blank slots before 1st of month
+            for (let i = 0; i < startOffset; i++) {
+                const blank = document.createElement('div');
+                grid.appendChild(blank);
+            }
+
+            for (let day = 1; day <= daysInMonth; day++) {
+                const dStr = formatDateStr(viewYear, viewMonth, day);
+                const isDone = state.attendanceDates.includes(dStr);
+                const isToday = dStr === todayStr;
+
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.onclick = () => inspectCalendarDay(dStr, isDone);
+                btn.className = `btn-press h-7 rounded-lg text-[11px] font-semibold flex items-center justify-center relative ${
+                    isDone
+                        ? 'bg-emerald-500 text-white font-bold shadow-xs'
+                        : isToday
+                            ? 'sub-card ring-1 ring-emerald-500 font-bold'
+                            : 'hover:bg-slate-500/10 opacity-80'
+                }`;
+                btn.textContent = day;
+                grid.appendChild(btn);
+            }
+        }
+
+        function inspectCalendarDay(dateStr, isDone) {
+            const label = document.getElementById('selectedDayLabel');
+            const badge = document.getElementById('selectedDayBadge');
+            label.textContent = dateStr;
+            if (isDone) {
+                badge.textContent = 'Workout Done ✅';
+                badge.className = 'font-bold text-emerald-500';
+            } else {
+                badge.textContent = 'Rest / No Check-In';
+                badge.className = 'font-medium opacity-50';
+            }
+        }
+
+        function changeMonth(delta) {
+            viewMonth += delta;
+            if (viewMonth > 11) {
+                viewMonth = 0;
+                viewYear++;
+            } else if (viewMonth < 0) {
+                viewMonth = 11;
+                viewYear--;
+            }
+            renderMonthlyCalendar();
+        }
+
+        function renderWidget() {
+            const today = getTodayStr();
+            const isDoneToday = state.attendanceDates.includes(today);
+
+            // Header info
+            document.getElementById('gymNameDisplay').textContent = state.gymName;
+            document.getElementById('streakCount').textContent = calculateStreak();
+
+            // Count current month workouts
+            const currentPrefix = today.slice(0, 7);
+            const monthCount = state.attendanceDates.filter(d => d.startsWith(currentPrefix)).length;
+            document.getElementById('monthlyCountLabel').textContent = `${monthCount} workout${monthCount === 1 ? '' : 's'} this month`;
+
+            // Primary Check-In Button & Subtitle state
+            const checkInBtn = document.getElementById('checkInBtn');
+            const checkInText = document.getElementById('checkInBtnText');
+            const subtitle = document.getElementById('todayStatusSubtitle');
+            const badgeIcon = document.getElementById('statusBadgeIcon');
+
+            if (isDoneToday) {
+                subtitle.textContent = 'Workout Done ✅ • Synced';
+                subtitle.className = 'text-xs text-emerald-500 font-semibold mt-0.5';
+                checkInBtn.className = 'btn-press flex-1 py-2.5 px-3.5 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 font-bold text-xs sm:text-[13px] flex items-center justify-center gap-2';
+                checkInText.textContent = 'Workout Done ✅';
+                badgeIcon.classList.add('pulse-emerald');
+            } else {
+                subtitle.textContent = `Within ${state.radiusMeters}m • Ready to check in`;
+                subtitle.className = 'text-xs opacity-65 font-medium mt-0.5';
+                checkInBtn.className = 'btn-press flex-1 py-2.5 px-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs sm:text-[13px] shadow-md shadow-emerald-500/20 flex items-center justify-center gap-2';
+                checkInText.textContent = 'Check In at Gym';
+                badgeIcon.classList.remove('pulse-emerald');
+            }
+
+            renderWeekStrip();
+            renderMonthlyCalendar();
+            updateSizeUI();
+            updateThemeUI();
+            updateGpsSimUI();
+        }
+
+        // ==========================================
+        // UI TOGGLES & FEEDBACK HELPERS
+        // ==========================================
+        function setWidgetSize(size) {
+            state.widgetSize = size;
+            saveState();
+            updateSizeUI();
+        }
+
+        function updateSizeUI() {
+            const largeSection = document.getElementById('largeWidgetSection');
+            const btnMed = document.getElementById('btnSizeMedium');
+            const btnLarge = document.getElementById('btnSizeLarge');
+
+            if (state.widgetSize === 'large') {
+                largeSection.classList.remove('hidden');
+                btnLarge.className = 'px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all bg-white text-slate-900 shadow-sm';
+                btnMed.className = 'px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all opacity-65';
+            } else {
+                largeSection.classList.add('hidden');
+                btnMed.className = 'px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all bg-white text-slate-900 shadow-sm';
+                btnLarge.className = 'px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all opacity-65';
+            }
+        }
+
+        function toggleTheme() {
+            state.theme = state.theme === 'light' ? 'dark' : 'light';
+            saveState();
+            updateThemeUI();
+        }
+
+        function updateThemeUI() {
+            const body = document.body;
+            const icon = document.getElementById('themeIcon');
+            const label = document.getElementById('themeLabel');
+            const btn = document.getElementById('themeToggleBtn');
+
+            if (state.theme === 'dark') {
+                body.classList.remove('light-theme');
+                body.classList.add('dark-theme');
+                icon.textContent = '☀️';
+                label.textContent = 'Light Mode';
+                btn.className = 'btn-press flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white/10 text-white shadow-sm border border-white/10 backdrop-blur-md';
+            } else {
+                body.classList.remove('dark-theme');
+                body.classList.add('light-theme');
+                icon.textContent = '🌙';
+                label.textContent = 'Dark Mode';
+                btn.className = 'btn-press flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white/85 text-slate-800 shadow-sm border border-black/5 backdrop-blur-md';
+            }
+        }
+
+        function setGpsSimulation(mode) {
+            state.gpsSimMode = mode;
+            saveState();
+            updateGpsSimUI();
+            hideFeedback();
+        }
+
+        function updateGpsSimUI() {
+            const label = document.getElementById('gpsModeLabel');
+            const btnAt = document.getElementById('simAtGymBtn');
+            const btnAway = document.getElementById('simAwayBtn');
+            const btnLive = document.getElementById('simLiveBtn');
+
+            [btnAt, btnAway, btnLive].forEach(b => b.classList.remove('ring-2', 'ring-emerald-500', 'ring-rose-500', 'ring-blue-500'));
+
+            if (state.gpsSimMode === 'at_gym') {
+                label.textContent = 'Simulated: Inside Gym (18m)';
+                btnAt.classList.add('ring-2', 'ring-emerald-500');
+            } else if (state.gpsSimMode === 'away') {
+                label.textContent = 'Simulated: Away (1.4 km)';
+                btnAway.classList.add('ring-2', 'ring-rose-500');
+            } else {
+                label.textContent = 'Using Live Device GPS';
+                btnLive.classList.add('ring-2', 'ring-blue-500');
+            }
+        }
+
+        function showFeedback(message, type) {
+            const banner = document.getElementById('feedbackBanner');
+            const text = document.getElementById('feedbackText');
+            text.textContent = message;
+
+            banner.classList.remove('hidden', 'bg-emerald-500/15', 'text-emerald-600', 'dark:text-emerald-400', 'bg-rose-500/15', 'text-rose-600', 'dark:text-rose-400');
+            if (type === 'success') {
+                banner.classList.add('bg-emerald-500/15', 'text-emerald-600', 'dark:text-emerald-400');
+            } else {
+                banner.classList.add('bg-rose-500/15', 'text-rose-600', 'dark:text-rose-400');
+            }
+        }
+
+        function hideFeedback() {
+            document.getElementById('feedbackBanner').classList.add('hidden');
+        }
+
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('liveClock').textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        }
+
+        // Initialize on load
+        window.onload = function() {
+            updateClock();
+            setInterval(updateClock, 30000);
+            renderWidget();
+        };
+    </script>
+</body>
+</html>
+```<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gym Attendance & Location Check-In Widget</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            transition: background-color 0.35s ease, color 0.35s ease;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Tactile OS Widget Styling */
+        .widget-shell {
+            border-radius: 26px;
+            transition: all 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+        }
+
+        .light-theme .canvas-bg {
+            background: linear-gradient(145deg, #e9eef5 0%, #dbe3ef 50%, #cfd9e8 100%);
+        }
+
+        .dark-theme .canvas-bg {
+            background: linear-gradient(145deg, #0b0e14 0%, #121722 50%, #090c10 100%);
+        }
+
+        .light-theme .widget-shell {
+            background: rgba(255, 255, 255, 0.88);
+            border: 1px solid rgba(255, 255, 255, 0.9);
+            box-shadow: 0 20px 40px -12px rgba(15, 23, 42, 0.14), 0 4px 12px -2px rgba(15, 23, 42, 0.06);
+            color: #0f172a;
+        }
+
+        .dark-theme .widget-shell {
+            background: rgba(26, 31, 44, 0.86);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.65), 0 4px 16px -2px rgba(0, 0, 0, 0.4);
+            color: #f8fafc;
+        }
+
+        .light-theme .sub-card {
+            background: rgba(241, 245, 249, 0.85);
+            border: 1px solid rgba(226, 232, 240, 0.8);
+        }
+
+        .dark-theme .sub-card {
+            background: rgba(15, 20, 30, 0.65);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+        }
+
+        /* Tactile Button Press */
+        .btn-press {
+            transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease, box-shadow 0.2s ease;
+        }
+        .btn-press:active {
+            transform: scale(0.96);
+        }
+
+        /* Subtle Pulse for Active Check-in */
+        @keyframes softPulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.4); }
+            50% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+        }
+        .pulse-emerald {
+            animation: softPulse 2.2s infinite;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 4px;
+            height: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.4);
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body class="light-theme min-h-screen flex flex-col">
+
+    <!-- Main Interactive Preview Canvas -->
+    <div id="appRoot" class="canvas-bg min-h-screen w-full flex flex-col items-center justify-between py-6 px-4 sm:px-6">
+
+        <!-- Top Controls Bar: Theme & Widget Size Switcher -->
+        <header class="w-full max-w-md flex flex-wrap items-center justify-between gap-2 mb-4">
+            <!-- Size Toggle (4x2 Medium vs 4x4 Large) -->
+            <div id="sizeToggleContainer" class="flex items-center p-1 rounded-full bg-black/5 backdrop-blur-md border border-black/5">
+                <button id="btnSizeMedium" onclick="setWidgetSize('medium')" class="px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all bg-white text-slate-900 shadow-sm">
+                    Medium (4×2)
+                </button>
+                <button id="btnSizeLarge" onclick="setWidgetSize('large')" class="px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all text-slate-600">
+                    Large (4×4)
+                </button>
+            </div>
+
+            <!-- Light / Dark Theme Toggle -->
+            <button id="themeToggleBtn" onclick="toggleTheme()" class="btn-press flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white/80 text-slate-800 shadow-sm border border-black/5 backdrop-blur-md" aria-label="Toggle Light or Dark Mode">
+                <span id="themeIcon">🌙</span>
+                <span id="themeLabel">Dark Mode</span>
+            </button>
+        </header>
+
+        <!-- Phone Home Screen Widget Container -->
+        <main class="w-full max-w-[370px] my-auto flex flex-col items-center">
+
+            <!-- Status Bar Simulation -->
+            <div id="phoneStatusBar" class="w-full flex items-center justify-between px-4 mb-2 text-[11px] font-semibold tracking-tight opacity-60">
+                <span id="liveClock">9:41 AM</span>
+                <div class="flex items-center gap-1.5">
+                    <span>5G</span>
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M17 4h-3V2h-4v2H7v18h10V4z"/></svg>
+                </div>
+            </div>
+
+            <!-- THE HOME SCREEN WIDGET -->
+            <div id="widgetCard" class="widget-shell w-full p-4 relative overflow-hidden">
+
+                <!-- VIEW 1: MAIN WIDGET INTERFACE -->
+                <div id="mainWidgetView" class="flex flex-col justify-between h-full">
+
+                    <!-- Top Row: Title, Streak Badge & Pin/Gear Setup Button -->
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="flex items-center gap-2.5">
+                            <div id="statusBadgeIcon" class="w-10 h-10 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
+                                <!-- Dumbbell SVG -->
+                                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M6.5 6.5h11M6.5 17.5h11M3 10v4M21 10v4M6 8v8M18 8v8M9 12h6"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <div class="flex items-center gap-1.5">
+                                    <h1 id="gymNameDisplay" class="font-bold text-[15px] leading-tight tracking-tight">IronPulse Gym</h1>
+                                    <span id="gpsConfiguredDot" class="w-2 h-2 rounded-full bg-emerald-500" title="Gym GPS coordinates saved"></span>
+                                </div>
+                                <p id="todayStatusSubtitle" class="text-xs opacity-65 font-medium mt-0.5">Ready for today's session</p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-1.5">
+                            <!-- Streak Counter Pill -->
+                            <div class="sub-card px-2.5 py-1 rounded-xl flex items-center gap-1 text-xs font-bold">
+                                <span>🔥</span>
+                                <span id="streakCount">0</span>
+                            </div>
+                            <!-- Location Settings Gear/Pin Trigger -->
+                            <button onclick="openSettingsView()" class="btn-press sub-card p-2 rounded-xl opacity-80 hover:opacity-100" title="Configure Gym Location (Lat/Lng)">
+                                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Middle Row: 7-Day Week Strip (Mon - Sun) -->
+                    <div class="my-3.5">
+                        <div class="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider opacity-50 mb-1.5 px-0.5">
+                            <span>This Week</span>
+                            <span id="monthlyCountLabel">0 Workouts this month</span>
+                        </div>
+                        <div id="weekStripGrid" class="grid grid-cols-7 gap-1.5">
+                            <!-- Populated dynamically by JS -->
+                        </div>
+                    </div>
+
+                    <!-- Bottom Row: Primary Location-Verified Check-In Action + Calendar Sync -->
+                    <div class="flex items-center gap-2">
+                        <button id="checkInBtn" onclick="handleCheckIn()" class="btn-press flex-1 py-2.5 px-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs sm:text-[13px] shadow-md shadow-emerald-500/20 flex items-center justify-center gap-2">
+                            <svg id="checkInBtnIcon" class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>
+                            </svg>
+                            <span id="checkInBtnText">Check In at Gym</span>
+                        </button>
+
+                        <!-- Calendar Sync Action Button -->
+                        <button id="calendarSyncBtn" onclick="syncToCalendar()" class="btn-press sub-card py-2.5 px-3 rounded-2xl flex items-center justify-center gap-1.5 text-xs font-semibold shrink-0" title="Sync 'Workout Done' to Phone Calendar">
+                            <svg class="w-4 h-4 text-blue-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="m9 16 2 2 4-4"/>
+                            </svg>
+                            <span id="calSyncLabel" class="hidden sm:inline">Sync</span>
+                        </button>
+                    </div>
+
+                    <!-- Inline Feedback Banner -->
+                    <div id="feedbackBanner" class="hidden mt-2.5 px-3 py-2 rounded-xl text-[11px] font-medium flex items-center justify-between gap-2 transition-all">
+                        <span id="feedbackText"></span>
+                        <button onclick="hideFeedback()" class="opacity-60 hover:opacity-100 font-bold">✕</button>
+                    </div>
+
+                    <!-- LARGE WIDGET EXTENSION (4x4 Monthly Mini-Calendar & History) -->
+                    <div id="largeWidgetSection" class="hidden mt-4 pt-3.5 border-t border-slate-400/20">
+                        <div class="flex items-center justify-between mb-2">
+                            <div class="flex items-center gap-1.5">
+                                <span id="calendarMonthTitle" class="text-xs font-bold">Month Year</span>
+                                <span class="text-[10px] px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-500 font-semibold">Calendar Synced</span>
+                            </div>
+                            <div class="flex items-center gap-1">
+                                <button onclick="changeMonth(-1)" class="p-1 rounded-lg hover:bg-slate-500/10 text-xs font-bold">‹</button>
+                                <button onclick="changeMonth(1)" class="p-1 rounded-lg hover:bg-slate-500/10 text-xs font-bold">›</button>
+                            </div>
+                        </div>
+
+                        <!-- Weekday Headers -->
+                        <div class="grid grid-cols-7 gap-1 text-center text-[10px] font-semibold opacity-45 mb-1">
+                            <span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span>
+                        </div>
+
+                        <!-- Monthly Calendar Days Grid -->
+                        <div id="monthlyCalendarGrid" class="grid grid-cols-7 gap-1 text-center">
+                            <!-- Populated dynamically -->
+                        </div>
+
+                        <!-- Selected Day Detail Pill -->
+                        <div id="selectedDayDetail" class="sub-card mt-2.5 px-3 py-2 rounded-xl flex items-center justify-between text-[11px]">
+                            <span id="selectedDayLabel" class="font-medium opacity-80">Tap any date to inspect attendance</span>
+                            <span id="selectedDayBadge" class="font-bold text-emerald-500"></span>
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- VIEW 2: FIRST-TIME SETUP / GYM LOCATION SETTINGS VIEW -->
+                <div id="settingsWidgetView" class="hidden flex-col justify-between h-full">
+                    <div class="flex items-center justify-between mb-3">
+                        <div class="flex items-center gap-2">
+                            <span class="w-7 h-7 rounded-xl bg-blue-500/15 text-blue-500 flex items-center justify-center text-sm">📍</span>
+                            <div>
+                                <h2 class="text-sm font-bold leading-tight">Gym Location Setup</h2>
+                                <p class="text-[10px] opacity-60">Saved in device memory for auto-verify</p>
+                            </div>
+                        </div>
+                        <button onclick="closeSettingsView()" class="btn-press sub-card px-2.5 py-1 rounded-xl text-xs font-semibold">
+                            Done
+                        </button>
+                    </div>
+
+                    <div class="space-y-2.5 text-xs">
+                        <div>
+                            <label class="block text-[10px] font-semibold uppercase tracking-wider opacity-60 mb-1">Gym Name</label>
+                            <input id="inputGymName" type="text" placeholder="e.g. Gold's Gym" class="sub-card w-full px-3 py-2 rounded-xl font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block text-[10px] font-semibold uppercase tracking-wider opacity-60 mb-1">Latitude</label>
+                                <input id="inputLat" type="number" step="any" placeholder="17.4326" class="sub-card w-full px-3 py-2 rounded-xl font-mono text-[11px] focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-semibold uppercase tracking-wider opacity-60 mb-1">Longitude</label>
+                                <input id="inputLng" type="number" step="any" placeholder="78.4071" class="sub-card w-full px-3 py-2 rounded-xl font-mono text-[11px] focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-between gap-2 pt-0.5">
+                            <button onclick="captureCurrentGPSForSetup()" id="btnUseCurrentGps" class="btn-press flex-1 py-2 px-2.5 rounded-xl bg-blue-500/15 text-blue-500 hover:bg-blue-500/25 font-semibold text-[11px] flex items-center justify-center gap-1.5">
+                                <span>🎯</span>
+                                <span>Use Current GPS</span>
+                            </button>
+                            <div class="flex items-center gap-1.5 sub-card px-2.5 py-1.5 rounded-xl">
+                                <span class="text-[10px] opacity-60">Radius:</span>
+                                <select id="inputRadius" class="bg-transparent font-bold text-[11px] focus:outline-none">
+                                    <option value="100">100m</option>
+                                    <option value="150" selected>150m</option>
+                                    <option value="250">250m</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button onclick="saveGymLocation()" class="btn-press w-full mt-3.5 py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs shadow-md shadow-emerald-500/20">
+                        Save Gym Coordinates
+                    </button>
+                </div>
+
+            </div>
+
+            <!-- Subtle Helper Hint -->
+            <p class="text-[11px] opacity-55 text-center mt-3 max-w-[320px]">
+                Tap the <span class="font-semibold">📍 pin icon</span> inside the widget to set your gym's latitude &amp; longitude once.
+            </p>
+        </main>
+
+        <!-- Bottom Interactive Test Sandbox Bar -->
+        <footer class="w-full max-w-md mt-6">
+            <div class="widget-shell p-3 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-2.5 text-xs">
+                <div class="flex items-center gap-2">
+                    <span class="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-600 font-bold text-[10px] uppercase tracking-wider">GPS Tester</span>
+                    <span id="gpsModeLabel" class="opacity-75 text-[11px] font-medium">Mode: Simulated At Gym</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <button id="simAtGymBtn" onclick="setGpsSimulation('at_gym')" class="btn-press px-2.5 py-1.5 rounded-xl text-[11px] font-semibold sub-card hover:border-emerald-500/50">
+                        ✅ Simulate At Gym
+                    </button>
+                    <button id="simAwayBtn" onclick="setGpsSimulation('away')" class="btn-press px-2.5 py-1.5 rounded-xl text-[11px] font-semibold sub-card hover:border-rose-500/50">
+                        🚫 Simulate Away (1.4km)
+                    </button>
+                    <button id="simLiveBtn" onclick="setGpsSimulation('live')" class="btn-press px-2.5 py-1.5 rounded-xl text-[11px] font-semibold opacity-60 hover:opacity-100" title="Use Real Browser Geolocation">
+                        Live
+                    </button>
+                </div>
+            </div>
+        </footer>
+
+    </div>
+
+    <script>
+        // ==========================================
+        // STATE & PERSISTENCE (localStorage)
+        // ==========================================
+        const STORAGE_KEY = 'gym_attendance_widget_v1';
+
+        const DEFAULT_STATE = {
+            gymName: 'IronPulse Gym',
+            gymLat: 17.4326,
+            gymLng: 78.4071,
+            radiusMeters: 150,
+            isConfigured: false,
+            theme: 'light',
+            widgetSize: 'medium', // 'medium' (4x2) or 'large' (4x4)
+            gpsSimMode: 'at_gym', // 'live', 'at_gym', 'away'
+            attendanceDates: [] // Array of 'YYYY-MM-DD' strings
+        };
+
+        let state = loadState();
+        let viewMonth = new Date().getMonth();
+        let viewYear = new Date().getFullYear();
+
+        function formatDateStr(year, month, day) {
+            const m = String(month + 1).padStart(2, '0');
+            const d = String(day).padStart(2, '0');
+            return `${year}-${m}-${d}`;
+        }
+
+        function getTodayStr() {
+            const now = new Date();
+            return formatDateStr(now.getFullYear(), now.getMonth(), now.getDate());
+        }
+
+        function parseDateStr(dateStr) {
+            const [y, m, d] = dateStr.split('-').map(Number);
+            return new Date(y, m - 1, d);
+        }
+
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return { ...DEFAULT_STATE };
+                const parsed = JSON.parse(raw);
+                return {
+                    ...DEFAULT_STATE,
+                    ...parsed,
+                    attendanceDates: Array.isArray(parsed.attendanceDates)
+                        ? Array.from(new Set(parsed.attendanceDates)).sort()
+                        : []
+                };
+            } catch (err) {
+                console.warn('Could not load saved widget state:', err);
+                return { ...DEFAULT_STATE };
+            }
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            } catch (err) {
+                console.warn('Could not save widget state:', err);
+            }
+        }
+
+        // ==========================================
+        // CLOCK & THEME / SIZE CONTROLS
+        // ==========================================
+        function updateClock() {
+            const el = document.getElementById('liveClock');
+            if (!el) return;
+            const now = new Date();
+            el.textContent = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        }
+
+        function applyTheme() {
+            const body = document.body;
+            const icon = document.getElementById('themeIcon');
+            const label = document.getElementById('themeLabel');
+            const toggleBtn = document.getElementById('themeToggleBtn');
+
+            if (state.theme === 'dark') {
+                body.classList.remove('light-theme');
+                body.classList.add('dark-theme');
+                icon.textContent = '☀️';
+                label.textContent = 'Light Mode';
+                toggleBtn.className = 'btn-press flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-slate-800/90 text-slate-100 shadow-sm border border-white/10 backdrop-blur-md';
+            } else {
+                body.classList.remove('dark-theme');
+                body.classList.add('light-theme');
+                icon.textContent = '🌙';
+                label.textContent = 'Dark Mode';
+                toggleBtn.className = 'btn-press flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white/80 text-slate-800 shadow-sm border border-black/5 backdrop-blur-md';
+            }
+        }
+
+        function toggleTheme() {
+            state.theme = state.theme === 'dark' ? 'light' : 'dark';
+            saveState();
+            applyTheme();
+        }
+
+        function applyWidgetSize() {
+            const btnMed = document.getElementById('btnSizeMedium');
+            const btnLrg = document.getElementById('btnSizeLarge');
+            const largeSection = document.getElementById('largeWidgetSection');
+
+            if (state.widgetSize === 'large') {
+                btnLrg.className = 'px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all bg-white text-slate-900 shadow-sm';
+                btnMed.className = 'px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all text-slate-600';
+                largeSection.classList.remove('hidden');
+                renderMonthlyCalendar();
+            } else {
+                btnMed.className = 'px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all bg-white text-slate-900 shadow-sm';
+                btnLrg.className = 'px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all text-slate-600';
+                largeSection.classList.add('hidden');
+            }
+        }
+
+        function setWidgetSize(size) {
+            state.widgetSize = size === 'large' ? 'large' : 'medium';
+            saveState();
+            applyWidgetSize();
+        }
+
+        // ==========================================
+        // GPS & HAVERSINE DISTANCE VERIFICATION
+        // ==========================================
+        function haversineMeters(lat1, lon1, lat2, lon2) {
+            const R = 6371000;
+            const toRad = (deg) => (deg * Math.PI) / 180;
+            const dLat = toRad(lat2 - lat1);
+            const dLon = toRad(lon2 - lon1);
+            const a =
+                Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+                Math.sin(dLon / 2) * Math.sin(dLon / 2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            return R * c;
+        }
+
+        function updateGpsTesterUI() {
+            const label = document.getElementById('gpsModeLabel');
+            const gymBtn = document.getElementById('simAtGymBtn');
+            const awayBtn = document.getElementById('simAwayBtn');
+            const liveBtn = document.getElementById('simLiveBtn');
+
+            const activeClasses = 'ring-2 ring-emerald-500 opacity-100';
+            gymBtn.classList.remove('ring-2', 'ring-emerald-500', 'ring-rose-500', 'opacity-100');
+            awayBtn.classList.remove('ring-2', 'ring-emerald-500', 'ring-rose-500', 'opacity-100');
+            liveBtn.classList.remove('ring-2', 'ring-emerald-500', 'ring-rose-500', 'opacity-100');
+
+            if (state.gpsSimMode === 'at_gym') {
+                label.textContent = 'Mode: Simulated At Gym (~12m)';
+                gymBtn.classList.add(...activeClasses.split(' '));
+            } else if (state.gpsSimMode === 'away') {
+                label.textContent = 'Mode: Simulated Away (~1.4km)';
+                awayBtn.classList.add('ring-2', 'ring-rose-500', 'opacity-100');
+            } else {
+                label.textContent = 'Mode: Live Device GPS';
+                liveBtn.classList.add(...activeClasses.split(' '));
+            }
+        }
+
+        function setGpsSimulation(mode) {
+            state.gpsSimMode = mode;
+            saveState();
+            updateGpsTesterUI();
+            if (mode === 'at_gym') {
+                showFeedback('GPS tester set to At Gym (~12m away).', 'info');
+            } else if (mode === 'away') {
+                showFeedback('GPS tester set to Away (~1.4km away).', 'warning');
+            } else {
+                showFeedback('GPS tester switched to live browser geolocation.', 'info');
+            }
+        }
+
+        function getCurrentPositionCoords() {
+            if (state.gpsSimMode === 'at_gym') {
+                return Promise.resolve({
+                    lat: Number(state.gymLat) + 0.00011,
+                    lng: Number(state.gymLng)
+                });
+            }
+
+            if (state.gpsSimMode === 'away') {
+                return Promise.resolve({
+                    lat: Number(state.gymLat) + 0.0126,
+                    lng: Number(state.gymLng) + 0.004
+                });
+            }
+
+            return new Promise((resolve, reject) => {
+                if (!('geolocation' in navigator)) {
+                    reject(new Error('Geolocation is not supported by this browser.'));
+                    return;
+                }
+                navigator.geolocation.getCurrentPosition(
+                    (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+                    (err) => reject(new Error(err.message || 'Unable to read current GPS location.')),
+                    { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+                );
+            });
+        }
+
+        async function handleCheckIn() {
+            const today = getTodayStr();
+            const btnText = document.getElementById('checkInBtnText');
+
+            if (state.attendanceDates.includes(today)) {
+                showFeedback(`Already checked in at ${state.gymName} today!`, 'success');
+                return;
+            }
+
+            const prevLabel = btnText.textContent;
+            btnText.textContent = 'Checking GPS...';
+
+            try {
+                const coords = await getCurrentPositionCoords();
+                const distance = haversineMeters(
+                    coords.lat,
+                    coords.lng,
+                    Number(state.gymLat),
+                    Number(state.gymLng)
+                );
+                const radius = Number(state.radiusMeters) || 150;
+
+                if (distance <= radius) {
+                    state.attendanceDates.push(today);
+                    state.attendanceDates = Array.from(new Set(state.attendanceDates)).sort();
+                    saveState();
+                    renderWidget();
+                    showFeedback(
+                        `Checked in! Verified ${Math.round(distance)}m from ${state.gymName}.`,
+                        'success'
+                    );
+                } else {
+                    btnText.textContent = prevLabel;
+                    showFeedback(
+                        `You are ~${Math.round(distance)}m away (limit: ${radius}m). Move closer to check in.`,
+                        'error'
+                    );
+                }
+            } catch (err) {
+                btnText.textContent = prevLabel;
+                showFeedback(err.message || 'Location check failed.', 'error');
+            }
+        }
+
+        // ==========================================
+        // STREAK, WEEK STRIP & MONTHLY CALENDAR
+        // ==========================================
+        function calculateStreak() {
+            const set = new Set(state.attendanceDates);
+            const todayStr = getTodayStr();
+            const now = parseDateStr(todayStr);
+
+            let cursor = new Date(now);
+            let streak = 0;
+
+            if (!set.has(todayStr)) {
+                cursor.setDate(cursor.getDate() - 1);
+            }
+
+            while (true) {
+                const key = formatDateStr(cursor.getFullYear(), cursor.getMonth(), cursor.getDate());
+                if (set.has(key)) {
+                    streak += 1;
+                    cursor.setDate(cursor.getDate() - 1);
+                } else {
+                    break;
+                }
+            }
+            return streak;
+        }
+
+        function countWorkoutsInMonth(year, month) {
+            const prefix = `${year}-${String(month + 1).padStart(2, '0')}-`;
+            return state.attendanceDates.filter((d) => d.startsWith(prefix)).length;
+        }
+
+        function renderWeekStrip() {
+            const grid = document.getElementById('weekStripGrid');
+            if (!grid) return;
+            grid.innerHTML = '';
+
+            const todayStr = getTodayStr();
+            const todayDate = parseDateStr(todayStr);
+            const dayOfWeekMon0 = (todayDate.getDay() + 6) % 7;
+            const mondayDate = new Date(todayDate);
+            mondayDate.setDate(todayDate.getDate() - dayOfWeekMon0);
+
+            const dayLabels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+            const attendedSet = new Set(state.attendanceDates);
+
+            for (let i = 0; i < 7; i++) {
+                const d = new Date(mondayDate);
+                d.setDate(mondayDate.getDate() + i);
+                const dateStr = formatDateStr(d.getFullYear(), d.getMonth(), d.getDate());
+                const isDone = attendedSet.has(dateStr);
+                const isToday = dateStr === todayStr;
+
+                const cell = document.createElement('div');
+                cell.className = [
+                    'sub-card rounded-xl py-1.5 flex flex-col items-center justify-center gap-1 text-[10px] font-bold transition-all',
+                    isDone ? 'ring-1 ring-emerald-500/70 bg-emerald-500/15 text-emerald-500' : '',
+                    isToday ? 'ring-2 ring-blue-500/60' : ''
+                ].filter(Boolean).join(' ');
+
+                const lbl = document.createElement('span');
+                lbl.className = 'opacity-60 text-[9px]';
+                lbl.textContent = dayLabels[i];
+
+                const dot = document.createElement('span');
+                dot.className = isDone
+                    ? 'w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center text-[9px]'
+                    : 'w-4 h-4 rounded-full bg-slate-400/15 flex items-center justify-center text-[9px] opacity-50';
+                dot.textContent = isDone ? '✓' : d.getDate();
+
+                cell.appendChild(lbl);
+                cell.appendChild(dot);
+                grid.appendChild(cell);
+            }
+        }
+
+        function renderMonthlyCalendar() {
+            const titleEl = document.getElementById('calendarMonthTitle');
+            const grid = document.getElementById('monthlyCalendarGrid');
+            if (!titleEl || !grid) return;
+
+            const monthDate = new Date(viewYear, viewMonth, 1);
+            titleEl.textContent = monthDate.toLocaleDateString([], { month: 'long', year: 'numeric' });
+            grid.innerHTML = '';
+
+            const firstDayMon0 = (monthDate.getDay() + 6) % 7;
+            const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+            const attendedSet = new Set(state.attendanceDates);
+            const todayStr = getTodayStr();
+
+            for (let i = 0; i < firstDayMon0; i++) {
+                const spacer = document.createElement('div');
+                spacer.className = 'h-6';
+                grid.appendChild(spacer);
+            }
+
+            for (let day = 1; day <= daysInMonth; day++) {
+                const dateStr = formatDateStr(viewYear, viewMonth, day);
+                const isDone = attendedSet.has(dateStr);
+                const isToday = dateStr === todayStr;
+
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.textContent = day;
+                btn.className = [
+                    'h-6 w-full rounded-lg text-[11px] font-semibold flex items-center justify-center transition-all',
+                    isDone ? 'bg-emerald-500 text-white font-bold shadow-sm' : 'hover:bg-slate-400/15 opacity-80',
+                    isToday && !isDone ? 'ring-1 ring-blue-500 font-bold text-blue-500' : ''
+                ].filter(Boolean).join(' ');
+
+                btn.onclick = () => selectCalendarDate(dateStr, isDone);
+                grid.appendChild(btn);
+            }
+        }
+
+        function changeMonth(delta) {
+            const next = new Date(viewYear, viewMonth + delta, 1);
+            viewYear = next.getFullYear();
+            viewMonth = next.getMonth();
+            renderMonthlyCalendar();
+        }
+
+        function selectCalendarDate(dateStr, isDone) {
+            const labelEl = document.getElementById('selectedDayLabel');
+            const badgeEl = document.getElementById('selectedDayBadge');
+            const d = parseDateStr(dateStr);
+            const formatted = d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+
+            labelEl.textContent = `${formatted} • ${state.gymName}`;
+            if (isDone) {
+                badgeEl.textContent = '✓ Workout Done';
+                badgeEl.className = 'font-bold text-emerald-500';
+            } else {
+                badgeEl.textContent = 'Rest / No Log';
+                badgeEl.className = 'font-semibold opacity-55';
+            }
+        }
+
+        function renderWidget() {
+            const todayStr = getTodayStr();
+            const isCheckedInToday = state.attendanceDates.includes(todayStr);
+
+            document.getElementById('gymNameDisplay').textContent = state.gymName || 'Gym';
+            document.getElementById('streakCount').textContent = calculateStreak();
+
+            const now = new Date();
+            const monthWorkouts = countWorkoutsInMonth(now.getFullYear(), now.getMonth());
+            document.getElementById('monthlyCountLabel').textContent =
+                `${monthWorkouts} ${monthWorkouts === 1 ? 'Workout' : 'Workouts'} this month`;
+
+            const subtitle = document.getElementById('todayStatusSubtitle');
+            const badgeIcon = document.getElementById('statusBadgeIcon');
+            const checkInBtn = document.getElementById('checkInBtn');
+            const checkInBtnText = document.getElementById('checkInBtnText');
+
+            if (isCheckedInToday) {
+                subtitle.textContent = `Completed at ${state.gymName} today`;
+                badgeIcon.className = 'w-10 h-10 rounded-2xl bg-emerald-500 text-white flex items-center justify-center shrink-0 pulse-emerald';
+                checkInBtn.className = 'btn-press flex-1 py-2.5 px-3.5 rounded-2xl bg-emerald-600 text-white font-bold text-xs sm:text-[13px] flex items-center justify-center gap-2';
+                checkInBtnText.textContent = 'Checked In Today ✓';
+            } else {
+                subtitle.textContent = "Ready for today's session";
+                badgeIcon.className = 'w-10 h-10 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0';
+                checkInBtn.className = 'btn-press flex-1 py-2.5 px-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs sm:text-[13px] shadow-md shadow-emerald-500/20 flex items-center justify-center gap-2';
+                checkInBtnText.textContent = 'Check In at Gym';
+            }
+
+            const gpsDot = document.getElementById('gpsConfiguredDot');
+            gpsDot.title = state.isConfigured
+                ? `Saved: ${Number(state.gymLat).toFixed(4)}, ${Number(state.gymLng).toFixed(4)} (${state.radiusMeters}m)`
+                : 'Default coordinates active — tap pin to customize';
+
+            renderWeekStrip();
+            if (state.widgetSize === 'large') {
+                renderMonthlyCalendar();
+            }
+        }
+
+        // ==========================================
+        // SETTINGS VIEW & LOCATION SAVING
+        // ==========================================
+        function openSettingsView() {
+            document.getElementById('mainWidgetView').classList.add('hidden');
+            const settingsView = document.getElementById('settingsWidgetView');
+            settingsView.classList.remove('hidden');
+            settingsView.classList.add('flex');
+
+            document.getElementById('inputGymName').value = state.gymName;
+            document.getElementById('inputLat').value = state.gymLat;
+            document.getElementById('inputLng').value = state.gymLng;
+            document.getElementById('inputRadius').value = String(state.radiusMeters || 150);
+        }
+
+        function closeSettingsView() {
+            const settingsView = document.getElementById('settingsWidgetView');
+            settingsView.classList.add('hidden');
+            settingsView.classList.remove('flex');
+            document.getElementById('mainWidgetView').classList.remove('hidden');
+        }
+
+        function captureCurrentGPSForSetup() {
+            const btn = document.getElementById('btnUseCurrentGps');
+            const originalHTML = btn.innerHTML;
+            btn.innerHTML = '<span>📡</span><span>Fetching...</span>';
+
+            if (!('geolocation' in navigator)) {
+                btn.innerHTML = originalHTML;
+                showFeedback('Geolocation unavailable on this device.', 'error');
+                return;
+            }
+
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    document.getElementById('inputLat').value = pos.coords.latitude.toFixed(6);
+                    document.getElementById('inputLng').value = pos.coords.longitude.toFixed(6);
+                    btn.innerHTML = originalHTML;
+                    showFeedback('Current GPS coordinates populated.', 'success');
+                },
+                (err) => {
+                    btn.innerHTML = originalHTML;
+                    showFeedback(err.message || 'Could not fetch current GPS.', 'error');
+                },
+                { enableHighAccuracy: true, timeout: 10000 }
+            );
+        }
+
+        function saveGymLocation() {
+            const nameVal = document.getElementById('inputGymName').value.trim();
+            const latVal = parseFloat(document.getElementById('inputLat').value);
+            const lngVal = parseFloat(document.getElementById('inputLng').value);
+            const radiusVal = parseInt(document.getElementById('inputRadius').value, 10);
+
+            if (Number.isNaN(latVal) || latVal < -90 || latVal > 90 || Number.isNaN(lngVal) || lngVal < -180 || lngVal > 180) {
+                showFeedback('Please enter valid latitude (-90 to 90) and longitude (-180 to 180).', 'error');
+                return;
+            }
+
+            state.gymName = nameVal || 'My Gym';
+            state.gymLat = latVal;
+            state.gymLng = lngVal;
+            state.radiusMeters = Number.isNaN(radiusVal) ? 150 : radiusVal;
+            state.isConfigured = true;
+            saveState();
+            closeSettingsView();
+            renderWidget();
+            showFeedback(`Saved ${state.gymName} (${state.radiusMeters}m radius).`, 'success');
+        }
+
+        // ==========================================
+        // CALENDAR SYNC (.ICS EXPORT) & BANNER
+        // ==========================================
+        function syncToCalendar() {
+            const todayStr = getTodayStr();
+            const isDone = state.attendanceDates.includes(todayStr);
+
+            if (!isDone) {
+                showFeedback('Check in at the gym first to log today’s workout.', 'warning');
+                return;
+            }
+
+            const now = new Date();
+            const pad = (n) => String(n).padStart(2, '0');
+            const y = now.getFullYear();
+            const m = pad(now.getMonth() + 1);
+            const d = pad(now.getDate());
+            const hh = pad(now.getHours());
+            const mm = pad(now.getMinutes());
+            const endHour = pad((now.getHours() + 1) % 24);
+
+            const dtStamp = `${y}${m}${d}T${hh}${mm}00`;
+            const dtEnd = `${y}${m}${d}T${endHour}${mm}00`;
+
+            const icsContent = [
+                'BEGIN:VCALENDAR',
+                'VERSION:2.0',
+                'PRODID:-//Gym Attendance Widget//EN',
+                'BEGIN:VEVENT',
+                `UID:gym-${todayStr}-${Date.now()}@widget.local`,
+                `DTSTAMP:${dtStamp}`,
+                `DTSTART:${dtStamp}`,
+                `DTEND:${dtEnd}`,
+                `SUMMARY:Workout Done — ${state.gymName}`,
+                `DESCRIPTION:Location-verified gym check-in at ${state.gymName}.`,
+                'END:VEVENT',
+                'END:VCALENDAR'
+            ].join('
+');
+
+            const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `workout-done-${todayStr}.ics`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+            showFeedback(`Calendar invite (workout-done-${todayStr}.ics) ready to import.`, 'success');
+        }
+
+        function showFeedback(message, tone = 'info') {
+            const banner = document.getElementById('feedbackBanner');
+            const text = document.getElementById('feedbackText');
+            text.textContent = message;
+
+            banner.classList.remove(
+                'hidden',
+                'bg-emerald-500/15', 'text-emerald-600',
+                'bg-rose-500/15', 'text-rose-600',
+                'bg-amber-500/15', 'text-amber-600',
+                'bg-blue-500/15', 'text-blue-600'
+            );
+
+            if (tone === 'success') {
+                banner.classList.add('bg-emerald-500/15', 'text-emerald-600');
+            } else if (tone === 'error') {
+                banner.classList.add('bg-rose-500/15', 'text-rose-600');
+            } else if (tone === 'warning') {
+                banner.classList.add('bg-amber-500/15', 'text-amber-600');
+            } else {
+                banner.classList.add('bg-blue-500/15', 'text-blue-600');
+            }
+        }
+
+        function hideFeedback() {
+            document.getElementById('feedbackBanner').classList.add('hidden');
+        }
+
+        // ==========================================
+        // INITIALIZATION
+        // ==========================================
+        (function init() {
+            updateClock();
+            setInterval(updateClock, 15000);
+            applyTheme();
+            applyWidgetSize();
+            updateGpsTesterUI();
+            renderWidget();
+        })();
+    </script>
+</body>
+</html>
